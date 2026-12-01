@@ -435,7 +435,8 @@ async def _parse_user_self_response(response) -> dict | None:
 	if response.status != 200 or not isinstance(payload, dict):
 		return None
 	return _extract_user_profile(payload)
-	
+
+
 async def is_logged_in(page: Page) -> bool:
 	"""快速判断：是否在 /console，或仍停留在登录页。"""
 	url = page.url.lower()
