@@ -10,7 +10,7 @@ on:
         default: false
         type: boolean
       screenshots:
-        description: 上传浏览器整页调试截图（可能包含账户信息，默认关闭）
+        description: 允许上传浏览器整页调试截图（需同时开启 debug，可能包含账户信息，默认关闭）
         required: false
         default: false
         type: boolean
