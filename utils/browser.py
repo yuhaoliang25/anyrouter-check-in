@@ -518,14 +518,13 @@ async def verify_browser_login(
 			debug_print(f'[AUTH-DIAG] request endpoint={endpoint} method={request.method}')
 
 	async def on_response(response) -> None:
-		nonlocal captured_profile
+		nonlocal captured_profile, captured_access_token, captured_token_type
 		path = urlsplit(response.url).path
 		if path.endswith('/api/user/login'):
 			if is_debug_enabled():
 				await _log_auth_response_metadata(response, endpoint='login')
 			return
 		if path.endswith('/api/user/auth/refresh'):
-			nonlocal captured_profile, captured_access_token, captured_token_type
 			payload = await _log_auth_response_metadata(response, endpoint='refresh')
 			if response.status == 200:
 				profile, access_token, token_type = _extract_refresh_auth(payload)
