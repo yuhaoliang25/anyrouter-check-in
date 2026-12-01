@@ -114,3 +114,52 @@ NewAPI `v1.0.0-rc.52` 已采用短期 Bearer Access Token + HttpOnly Refresh Coo
 - 最终页面是否仍显示邮箱登录表单。
 
 本轮仅完成诊断与安全改进，**没有修改登录认证协议，也没有宣称 AnyRouter 登录已修复**。只有拿到新的真实运行证据后，才决定是否需要适配 Access Token / Refresh Cookie。
+
+## 2026-12-01 — NewAPI Refresh 证据与认证适配
+
+### 新的真实运行证据：run 46604172635
+
+用户提供的 [Actions run 46604172635](https://github.com/yuhaoliang25/anyrouter-check-in/actions/runs/46604172635)：
+
+- `/api/user/auth/refresh` 收到 POST，HTTP 200。
+- JSON 顶层 `success=true`。
+- `data` 包含 `access_expires_at`、`access_token`、`session`、`token_type`、`user`。
+- 最终页面为 `/dashboard/overview`，标题 `Any Router`，邮箱登录表单不可见。
+- 没有观察到 `/api/user/self` 请求。
+- 原验证器只认可 `/api/user/self`，所以把已进入 Dashboard 的会话误判为登录失败。
+- 本次日志中的 `CHECKIN_ALLOW_DEBUG_SCREENSHOTS=true`，且上传了两张整页截图 Artifact。说明本次 workflow dispatch 的 screenshots 输入实际上开启了。截图可能包含账户信息，后续诊断默认保持关闭，不要公开分享该 Artifact。
+
+### 代码适配
+
+已在 main 实现：
+
+- `utils/browser.py`
+  - 新增 `BrowserVerificationResult`，包含 profile、可选 Access Token 和 token type。
+  - 新增 `_extract_refresh_auth()`：只接受 HTTP 200 响应中 `success=true`、存在 `data.user.id` 的 Refresh Bundle。
+  - `verify_browser_login()` 现在优先从 `/api/user/auth/refresh` 的成功响应提取用户资料和 Access Token；旧版 `/api/user/self` 路径仍保留。
+  - 不输出 Token、Cookie 或用户字段值。
+- `checkin.py`
+  - `BrowserLoginResult` 向后扩展 Access Token / token type。
+  - 登录后把 Access Token 通过 `Authorization: Bearer ...` 传递给独立 HTTP 客户端的用户资料和签到请求。
+  - 旧 Cookie-only 账号和旧版 user-self 验证路径仍保留。
+  - 登录失败提示更新，不再把问题错误限定为 `/api/user/self`。
+
+### 测试
+
+- [Tests run 46604988004](https://github.com/yuhaoliang25/anyrouter-check-in/actions/runs/46604988004)
+- Commit `9cd74b08e32a5e7fa89fb7d1826762fd2ef510c8`
+- 结果：**27 passed, 1 skipped**。
+
+随后又修正诊断来源标记和失败提示（提交见当前 main 历史）。最新改动也应由 CI 自动测试。
+
+### 仍需真实环境验证
+
+下一次 AnyRouter Actions 运行应：
+
+1. `debug = true`
+2. `screenshots = false`，务必保持关闭。
+3. 观察是否出现 `login verified via refresh bundle` 和 `Bearer access token captured`。
+4. 检查后续 `/api/user/self` 用户信息请求是否成功。
+5. 检查 `/api/user/sign_in` 是否仍是 AnyRouter 实际签到端点，及其响应。
+
+本轮实现的是基于真实 Refresh 响应的认证适配；**尚未证明后续用户资料与签到请求已成功，也未宣称签到修复完成**。上游 NewAPI 的 `/api/user/checkin` 与 AnyRouter 当前配置 `/api/user/sign_in` 仍需真实验证，不要仅凭上游版本推断而替换。
