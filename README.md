@@ -433,3 +433,9 @@ uv run pytest tests/ --cov=.
 ## 免责声明
 
 本脚本仅用于学习和研究目的，使用前请确保遵守相关网站的使用条款.
+
+## AI 协作与项目接手
+
+本仓库采用 [AI Collaboration Framework](https://github.com/yuhaoliang25/ai-collaboration-framework)。新接手的 AI 请先阅读 [项目宪章](PROJECT_CHARTER.md)、[AI 工作指引](AI_INSTRUCTIONS/README.md) 和 [当前交接记录](HANDOFF.md)，并主动读取上游框架的 Charter 与 AI Instructions。
+
+当前 NewAPI 认证改版调查见 [调研记录](docs/research/2026-12-newapi-authentication.md)。
