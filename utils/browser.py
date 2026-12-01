@@ -144,6 +144,15 @@ _OPEN_EMAIL_FORM_JS = """() => {
 class BrowserLoginResult:
 	cookies: dict[str, str]
 	api_user: str | None = None
+	access_token: str | None = None
+	token_type: str = 'Bearer'
+
+
+@dataclass(frozen=True)
+class BrowserVerificationResult:
+	profile: dict
+	access_token: str | None = None
+	token_type: str = 'Bearer'
 
 
 @dataclass(frozen=True)
@@ -384,6 +393,25 @@ def _extract_user_profile(payload: object) -> dict | None:
 	return None
 
 
+def _extract_refresh_auth(payload: object) -> tuple[dict | None, str | None, str]:
+	"""Extract only the user profile and short-lived bearer token from a successful refresh."""
+	if not isinstance(payload, dict) or payload.get('success') is not True:
+		return None, None, 'Bearer'
+	data = payload.get('data')
+	if not isinstance(data, dict):
+		return None, None, 'Bearer'
+	profile = data.get('user')
+	if not isinstance(profile, dict) or not profile.get('id'):
+		return None, None, 'Bearer'
+	token = data.get('access_token')
+	token_type = data.get('token_type')
+	if not isinstance(token, str) or not token.strip():
+		token = None
+	if not isinstance(token_type, str) or token_type.lower() != 'bearer':
+		token_type = 'Bearer'
+	return profile, token, token_type
+
+
 def _auth_payload_shape(payload: object) -> str:
 	"""Return field names and safe type metadata only; never serialize response values."""
 	if not isinstance(payload, dict):
@@ -471,10 +499,14 @@ async def wait_for_logged_in(page: Page, timeout_ms: int = SESSION_WAIT_TIMEOUT_
 	return False
 
 
-async def verify_browser_login(page: Page, console_url: str, timeout_ms: int) -> dict | None:
-	"""跳转 /console 并拦截 /api/user/self，用浏览器会话确认登录用户。"""
+async def verify_browser_login(
+	page: Page, console_url: str, timeout_ms: int
+) -> BrowserVerificationResult | None:
+	"""Verify login from the NewAPI refresh bundle or the legacy user-self response."""
 	verify_timeout = min(timeout_ms, SESSION_WAIT_TIMEOUT_MS)
 	captured_profile: dict | None = None
+	captured_access_token: str | None = None
+	captured_token_type = 'Bearer'
 	verified = asyncio.Event()
 
 	def on_request(request) -> None:
@@ -493,8 +525,15 @@ async def verify_browser_login(page: Page, console_url: str, timeout_ms: int) ->
 				await _log_auth_response_metadata(response, endpoint='login')
 			return
 		if path.endswith('/api/user/auth/refresh'):
-			if is_debug_enabled():
-				await _log_auth_response_metadata(response, endpoint='refresh')
+			nonlocal captured_profile, captured_access_token, captured_token_type
+			payload = await _log_auth_response_metadata(response, endpoint='refresh')
+			if response.status == 200:
+				profile, access_token, token_type = _extract_refresh_auth(payload)
+				if profile is not None:
+					captured_profile = profile
+					captured_access_token = access_token
+					captured_token_type = token_type
+					verified.set()
 			return
 		if captured_profile is not None:
 			return
@@ -538,8 +577,14 @@ async def verify_browser_login(page: Page, console_url: str, timeout_ms: int) ->
 		)
 
 	if captured_profile:
+		verification_source = 'refresh bundle' if captured_access_token else 'user-self'
+		debug_print(f'[AUTH-DIAG] login verified via {verification_source}')
 		print('[INFO] Login verified')
-		return captured_profile
+		return BrowserVerificationResult(
+			profile=captured_profile,
+			access_token=captured_access_token,
+			token_type=captured_token_type,
+		)
 
 	if CONSOLE_PATH in page.url.lower():
 		print(f'[WARN] Reached {CONSOLE_PATH} but {USER_SELF_API_SUFFIX} returned no user profile')
