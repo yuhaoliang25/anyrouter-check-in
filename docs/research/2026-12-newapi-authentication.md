@@ -120,3 +120,30 @@ README 仍将 `session` Cookie + `api_user` 作为兼容旧版的配置方式。
 目前不足以确定：AnyRouter 的实际部署是否已完整切换到该模型，以及用户所见失败发生在浏览器登录验证阶段还是浏览器关闭后的 API 请求阶段。
 
 在取得目标站点的脱敏请求证据前，不应宣称已完成 AnyRouter 兼容，也不应擅自修改签到端点或删除旧 Provider 兼容逻辑。
+
+
+## 7. 2026-12-01 新的真实运行证据：认证已通，旧签到路由 404
+
+Actions run [46605449529](https://github.com/yuhaoliang25/anyrouter-check-in/actions/runs/46605449529) 在提交 `3edf13dcb3bba9d04ac81f586f52c333d4a73018` 上执行：
+
+- `POST /api/user/auth/refresh` 返回 HTTP 200，`success=true`，并包含 `data.access_token`、`data.token_type`、`data.user` 等字段。
+- 日志明确记录 `login verified via refresh bundle`。
+- 后续用户余额查询成功，说明独立 HTTP 客户端携带的 Bearer Token 已被 AnyRouter 接受。
+- 随后的手动签到请求返回 HTTP 404。当前 AnyRouter 内置配置调用的是 `POST /api/user/sign_in`。
+
+这次证据将故障边界进一步收窄：认证和用户资料 API 已经工作，当前失败发生在签到路由层，而不是 Token 传递层。
+
+## 8. NewAPI rc.52 路由核对与代码调整
+
+直接检查 NewAPI 官方标签 `v1.0.0-rc.52` 的 `router/api-router.go`：
+
+- 用户认证路由组在 `/api/user` 下。
+- 认证保护的 `selfRoute` 中明确注册 `GET /checkin` 和 `POST /checkin`。
+- POST 路由绑定 `controller.DoCheckin`，并经过 `middleware.TurnstileCheck()`。
+- 在该版本路由表中未发现旧的 `POST /api/user/sign_in`。
+
+本次 AnyRouter Refresh Bundle 的结构与 rc.52 AuthBundle 相吻合。综合真实站点对旧路径返回 404 和上游路由定义，已将项目内置 AnyRouter 的签到路径改为 `/api/user/checkin`。自定义 Provider 的通用默认值仍保留 `/api/user/sign_in`，AgentRouter 的自动签到配置也未改动。
+
+**证据等级：** 上游 NewAPI 的路由注册是直接源码证据；AnyRouter 的旧路径 404 是真实运行证据；目标站点的新路径是否可用仍需下一次真实运行验证。不能据此提前宣称签到成功。若新路径返回 Turnstile 相关 4xx，再根据脱敏响应元数据继续调查。
+
+源码： [QuantumNous/new-api v1.0.0-rc.52 router/api-router.go](https://github.com/QuantumNous/new-api/blob/v1.0.0-rc.52/router/api-router.go)

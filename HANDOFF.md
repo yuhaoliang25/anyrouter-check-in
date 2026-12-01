@@ -12,7 +12,7 @@
 - 主入口：`checkin.py`
 - 浏览器认证：`utils/browser.py`
 - Provider / 账号配置：`utils/config.py`
-- 当前 AnyRouter 配置：`/api/user/self`、`/api/user/sign_in`、WAF cookie 列表 `acw_tc`、`cdn_sec_tc`、`acw_sc__v2`
+- 当前 AnyRouter 配置：`/api/user/self`、`/api/user/checkin`、WAF cookie 列表 `acw_tc`、`cdn_sec_tc`、`acw_sc__v2`
 - 现有认证路径：邮箱密码通过真实浏览器登录；旧配置也支持 Cookie + `api_user`。
 
 ## 已完成的接手工作
@@ -169,3 +169,32 @@ NewAPI `v1.0.0-rc.52` 已采用短期 Bearer Access Token + HttpOnly Refresh Coo
 - Refresh Bundle 只有同时满足 HTTP 200、`success=true`、`data.user.id` 存在、`data.access_token` 为非空字符串、`data.token_type` 为 Bearer，才作为新版登录验证结果；否则继续等待旧版 `/api/user/self` 路径，不会把不完整响应当成可用登录。
 - 最新测试：[Tests run 46605276337](https://github.com/yuhaoliang25/anyrouter-check-in/actions/runs/46605276337)，**28 passed, 1 skipped**。覆盖缺少 access token 时拒绝 Refresh Bundle。
 - 当前最新代码提交：`48e04cc32db64dca9edff78d2ff99dbffcdd6e32`。交接文档本次追加提交不改变代码。
+
+## 2026-12-01 Actions run evidence — run 46605449529
+
+用户提供的 [Actions run 46605449529](https://github.com/yuhaoliang25/anyrouter-check-in/actions/runs/46605449529)，已读取完整 checkin job 日志。
+
+- Run #412，commit `3edf13dcb3bba9d04ac81f586f52c333d4a73018`，结论 failure。
+- 浏览器收到 `POST /api/user/auth/refresh`，HTTP 200，`success=true`，`data` 包含 `access_token`、`token_type`、`user`、`session` 等字段。
+- 日志确认 `login verified via refresh bundle`，并取得 Bearer Access Token。
+- 后续余额查询成功（当前余额显示 $4070.71），因此独立 HTTP 客户端的 Bearer 认证已被目标站点接受。
+- 手动签到请求返回 HTTP 404。当前代码构造的 URL 来自 AnyRouter 内置 `sign_in_path='/api/user/sign_in'`。
+- 本次 `CHECKIN_ALLOW_DEBUG_SCREENSHOTS=true`，实际上传一个截图 Artifact。截图可能包含账户信息；后续请保持 screenshots=false。Workflow YAML 默认值仍是 false，本次是 dispatch 输入实际启用了截图，不是默认配置失效。
+
+### 路由调查与修复决策
+
+检查 NewAPI 官方 `v1.0.0-rc.52` 的 `router/api-router.go`：
+
+- `selfRoute.POST("/checkin", middleware.TurnstileCheck(), controller.DoCheckin)`，完整路径为 `POST /api/user/checkin`。
+- 该路由位于 `/api/user` 下的 `UserAuth` 保护组中。
+- 该版本路由表没有 `/api/user/sign_in`。
+- 本次 AnyRouter 返回的 Refresh Bundle 字段结构与该上游 AuthBundle 一致，说明它与该代 NewAPI 的协议高度吻合；但尚不能仅凭此断言目标站点未做路由定制。
+
+因此，将内置 AnyRouter 的签到路径更新为 `/api/user/checkin`；自定义 Provider 的通用默认路径与 AgentRouter 配置不变。新增配置测试锁定该端点。下一次真实 Actions 运行是验证目标站点路由是否与上游一致的必要步骤。
+
+### 当前状态
+
+- 登录与 Bearer 认证：真实运行已验证成功。
+- 用户资料查询：真实运行已验证成功。
+- 签到接口：旧路径 404；代码已按上游路由证据切换至 `/api/user/checkin`，等待下一次真实运行确认。
+- 不要将“代码路径已更新”描述为“签到已修复”。新版签到路由还经过 `TurnstileCheck` 中间件；若下一轮返回 4xx，应进一步检查其响应状态/安全挑战要求。

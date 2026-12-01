@@ -47,3 +47,12 @@ def test_provider_from_dict_inherits_profile_persistence_from_defaults():
 	)
 
 	assert provider.persist_profile is True
+
+
+def test_builtin_anyrouter_uses_newapi_checkin_endpoint(monkeypatch):
+	monkeypatch.delenv('PROVIDERS', raising=False)
+
+	config = AppConfig.load_from_env()
+
+	assert config.providers['anyrouter'].sign_in_path == '/api/user/checkin'
+	assert config.providers['agentrouter'].sign_in_path is None
