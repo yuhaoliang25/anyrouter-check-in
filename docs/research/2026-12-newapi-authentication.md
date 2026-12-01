@@ -147,3 +147,18 @@ Actions run [46605449529](https://github.com/yuhaoliang25/anyrouter-check-in/act
 **证据等级：** 上游 NewAPI 的路由注册是直接源码证据；AnyRouter 的旧路径 404 是真实运行证据；目标站点的新路径是否可用仍需下一次真实运行验证。不能据此提前宣称签到成功。若新路径返回 Turnstile 相关 4xx，再根据脱敏响应元数据继续调查。
 
 源码： [QuantumNous/new-api v1.0.0-rc.52 router/api-router.go](https://github.com/QuantumNous/new-api/blob/v1.0.0-rc.52/router/api-router.go)
+
+
+## 9. 最终实测结果：新版签到端点成功
+
+2026-12-01，用户确认第三轮代码修改后的 AnyRouter 真实运行已成功完成签到。
+
+这验证了以下适配链：
+1. 浏览器通过 `/api/user/auth/refresh` 获取有效 Refresh Bundle；
+2. 从 Bundle 提取 Bearer Access Token；
+3. 独立 HTTP 客户端使用 Bearer Token 成功访问用户资料接口；
+4. AnyRouter 内置 Provider 改用 `POST /api/user/checkin` 后，签到成功。
+
+因此，AnyRouter 内置 Provider 的新版认证与签到路径适配已获得真实环境成功验证。自定义 Provider 的通用默认签到路径和 AgentRouter 配置未因此改变。
+
+**记录边界：** 用户确认成功，但本条消息未附成功 Actions run URL；故不虚构 run ID、响应状态码或具体响应正文。拿到运行链接后可补充可追溯的运行证据。
