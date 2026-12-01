@@ -47,3 +47,35 @@ NewAPI `v1.0.0-rc.52` 已采用短期 Bearer Access Token + HttpOnly Refresh Coo
 ## 变更纪律
 
 不要提交账号密码、Cookie、Refresh Token、Access Token、PAT、Webhook 或包含这些值的调试截图。没有真实站点验证前，不要宣称修复完成。
+
+
+## 2026-12-01 Actions run evidence — run 46552070126
+
+用户提供的 [GitHub Actions run](https://github.com/yuhaoliang25/anyrouter-check-in/actions/runs/46552070126)，已读取最新 attempt 2 的 job 日志。
+
+- Run：`46552070126`，workflow `AnyRouter 自动签到`，run number 409，结论 failure。
+- Job：`checkin`，job id `142330247203`。
+- 执行环境安装、依赖安装、CloakBrowser 安装、代理启动均通过。
+- 账号进入邮箱密码登录流程：`Attempting email/password login`。
+- 随后等待浏览器登录验证；日志记录：`Verifying login via https://anyrouter.top/console and /api/user/self`。
+- 最终明确失败：`Login failed - /api/user/self not verified`。
+- 旧 session cookies 被有意拒绝作为 fallback：`Email/password login failed, will not use stale session cookies`。
+- 本次 `DEBUG_MODE=false`，没有上传调试截图；日志没有给出 /api/user/self 的实际 HTTP 状态码、响应体、请求头或页面最终 URL。
+
+### 对故障定位的修正
+
+本次失败发生在 **浏览器登录后的 verify_browser_login 阶段**，尚未进入后续独立 HTTP 客户端的用户资料/签到请求阶段。因此，“HTTP 层没有携带 Bearer Access Token”仍是从代码和新版协议推导出的潜在第二个问题，但**不能解释本次运行直接观察到的失败位置**，也不能据此宣称已定位根因。
+
+当前最直接的调查对象是浏览器中 `/api/user/self` 请求为何未被验证：可能是该请求返回非 200 / 非预期 JSON、请求没有发出、前端改为其他认证/刷新路径、监听时序/响应捕获失效，或页面仍停留在登录/WAF状态。现有日志无法区分这些情况。
+
+### 下一步证据要求
+
+下一次诊断运行应显式设置 `DEBUG_MODE=true` 并检查是否上传截图；更有价值的是在 `verify_browser_login()` 中增加脱敏诊断，记录：
+
+- 页面最终 URL、页面标题及登录表单是否仍存在；
+- `/api/user/self` 请求是否发生、HTTP 状态码、Content-Type；
+- 响应 JSON 的顶层键、`success` 类型/值、`message`（先脱敏并限长）、`data` 的键名；
+- 是否观察到 `/api/user/login` 和 `/api/user/auth/refresh`，只记录状态码和响应字段名；
+- 不记录 Cookie、Authorization、密码、Token 或完整个人资料。
+
+不要仅为获取日志而把明文凭据或认证响应写入 artifact。先检查日志与截图的脱敏边界。
