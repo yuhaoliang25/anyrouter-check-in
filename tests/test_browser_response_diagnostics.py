@@ -145,3 +145,18 @@ def test_refresh_response_requires_user_identity():
 	assert profile is None
 	assert token is None
 	assert token_type == 'Bearer'
+
+
+
+def test_refresh_response_requires_access_token():
+	profile, token, token_type = _extract_refresh_auth({
+		'success': True,
+		'data': {
+			'token_type': 'Bearer',
+			'user': {'id': 790},
+		},
+	})
+
+	assert profile is None
+	assert token is None
+	assert token_type == 'Bearer'
