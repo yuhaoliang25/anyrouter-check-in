@@ -507,6 +507,7 @@ async def verify_browser_login(
 	captured_profile: dict | None = None
 	captured_access_token: str | None = None
 	captured_token_type = 'Bearer'
+	captured_via_refresh = False
 	verified = asyncio.Event()
 
 	def on_request(request) -> None:
@@ -518,7 +519,7 @@ async def verify_browser_login(
 			debug_print(f'[AUTH-DIAG] request endpoint={endpoint} method={request.method}')
 
 	async def on_response(response) -> None:
-		nonlocal captured_profile, captured_access_token, captured_token_type
+		nonlocal captured_profile, captured_access_token, captured_token_type, captured_via_refresh
 		path = urlsplit(response.url).path
 		if path.endswith('/api/user/login'):
 			if is_debug_enabled():
@@ -532,6 +533,7 @@ async def verify_browser_login(
 					captured_profile = profile
 					captured_access_token = access_token
 					captured_token_type = token_type
+					captured_via_refresh = True
 					verified.set()
 			return
 		if captured_profile is not None:
@@ -576,7 +578,7 @@ async def verify_browser_login(
 		)
 
 	if captured_profile:
-		verification_source = 'refresh bundle' if captured_access_token else 'user-self'
+		verification_source = 'refresh bundle' if captured_via_refresh else 'user-self'
 		debug_print(f'[AUTH-DIAG] login verified via {verification_source}')
 		print('[INFO] Login verified')
 		return BrowserVerificationResult(
@@ -586,7 +588,7 @@ async def verify_browser_login(
 		)
 
 	if CONSOLE_PATH in page.url.lower():
-		print(f'[WARN] Reached {CONSOLE_PATH} but {USER_SELF_API_SUFFIX} returned no user profile')
+		print(f'[WARN] Reached {CONSOLE_PATH} but neither refresh bundle nor {USER_SELF_API_SUFFIX} verified a user')
 	else:
 		debug_print(f'[WARN] Login verification failed: current URL={page.url}')
 		print('[WARN] Login verification failed')
