@@ -407,18 +407,23 @@ def _auth_payload_shape(payload: object) -> str:
 
 
 async def _log_auth_response_metadata(response, *, endpoint: str) -> object | None:
-	"""Log a redacted response shape for authentication endpoints when debug is enabled."""
-	if not is_debug_enabled():
-		return None
-	path = urlsplit(response.url).path
-	content_type = response.headers.get('content-type', 'unknown').split(';', 1)[0]
-	debug_print(f'[AUTH-DIAG] endpoint={endpoint} status={response.status} path={path} content_type={content_type}')
+	"""Parse an authentication response and log only its redacted shape in debug mode."""
+	debug_enabled = is_debug_enabled()
+	if debug_enabled:
+		path = urlsplit(response.url).path
+		content_type = response.headers.get('content-type', 'unknown').split(';', 1)[0]
+		debug_print(
+			f'[AUTH-DIAG] endpoint={endpoint} status={response.status} '
+			f'path={path} content_type={content_type}'
+		)
 	try:
 		payload = await response.json()
 	except Exception as exc:  # nosec B110
-		debug_print(f'[AUTH-DIAG] endpoint={endpoint} json_parse_error={type(exc).__name__}')
+		if debug_enabled:
+			debug_print(f'[AUTH-DIAG] endpoint={endpoint} json_parse_error={type(exc).__name__}')
 		return None
-	debug_print(f'[AUTH-DIAG] endpoint={endpoint} {_auth_payload_shape(payload)}')
+	if debug_enabled:
+		debug_print(f'[AUTH-DIAG] endpoint={endpoint} {_auth_payload_shape(payload)}')
 	return payload
 
 
