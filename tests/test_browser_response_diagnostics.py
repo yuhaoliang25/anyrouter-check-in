@@ -1,6 +1,10 @@
 import pytest
 
-from utils.browser import _parse_user_self_response
+from utils.browser import (
+	_parse_user_self_response,
+	save_login_screenshot,
+	take_pending_screenshots,
+)
 
 
 class FakeResponse:
@@ -65,3 +69,33 @@ async def test_non_json_response_does_not_log_raw_body(monkeypatch, capsys):
 	assert profile is None
 	assert 'json_parse_error=ValueError' in output
 	assert 'private response body content' not in output
+
+
+
+class FakePage:
+	def __init__(self):
+		self.screenshot_args = None
+
+	async def screenshot(self, *, path, full_page, timeout):
+		self.screenshot_args = {
+			'path': path,
+			'full_page': full_page,
+			'timeout': timeout,
+		}
+
+
+@pytest.mark.asyncio
+async def test_debug_screenshots_require_separate_explicit_opt_in(monkeypatch, tmp_path):
+	monkeypatch.setenv('DEBUG_MODE', 'true')
+	monkeypatch.setenv('CHECKIN_SCREENSHOT_DIR', str(tmp_path))
+	monkeypatch.delenv('CHECKIN_ALLOW_DEBUG_SCREENSHOTS', raising=False)
+	page = FakePage()
+
+	assert await save_login_screenshot(page, 'anyrouter', 'account', 'test') is None
+	assert page.screenshot_args is None
+
+	monkeypatch.setenv('CHECKIN_ALLOW_DEBUG_SCREENSHOTS', 'true')
+	path = await save_login_screenshot(page, 'anyrouter', 'account', 'test')
+	assert path is not None
+	assert page.screenshot_args['full_page'] is True
+	assert take_pending_screenshots() == [path]
