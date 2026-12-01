@@ -1,6 +1,7 @@
 import pytest
 
 from utils.browser import (
+	_extract_refresh_auth,
 	_parse_user_self_response,
 	save_login_screenshot,
 	take_pending_screenshots,
@@ -99,3 +100,48 @@ async def test_debug_screenshots_require_separate_explicit_opt_in(monkeypatch, t
 	assert path is not None
 	assert page.screenshot_args['full_page'] is True
 	assert take_pending_screenshots() == [path]
+
+
+
+def test_successful_newapi_refresh_extracts_user_and_bearer_token():
+	payload = {
+		'success': True,
+		'data': {
+			'access_token': 'short-lived-secret-token',
+			'token_type': 'Bearer',
+			'user': {'id': 789, 'username': 'private@example.com'},
+		},
+	}
+	profile, token, token_type = _extract_refresh_auth(payload)
+
+	assert profile == payload['data']['user']
+	assert token == 'short-lived-secret-token'
+	assert token_type == 'Bearer'
+
+
+def test_refresh_response_without_successful_user_is_not_accepted():
+	profile, token, token_type = _extract_refresh_auth({
+		'success': False,
+		'data': {
+			'access_token': 'must-not-be-used',
+			'user': {'id': 789},
+		},
+	})
+
+	assert profile is None
+	assert token is None
+	assert token_type == 'Bearer'
+
+
+def test_refresh_response_requires_user_identity():
+	profile, token, token_type = _extract_refresh_auth({
+		'success': True,
+		'data': {
+			'access_token': 'must-not-be-used',
+			'user': {'username': 'private@example.com'},
+		},
+	})
+
+	assert profile is None
+	assert token is None
+	assert token_type == 'Bearer'
