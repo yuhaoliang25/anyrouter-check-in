@@ -251,7 +251,7 @@ async def save_login_screenshot(
 	account_name: str,
 	label: str,
 ) -> Path | None:
-	if not is_debug_enabled():
+	if not is_debug_enabled() or not _env_bool('CHECKIN_ALLOW_DEBUG_SCREENSHOTS', False):
 		return None
 
 	screenshot_dir = get_screenshot_dir()
@@ -478,7 +478,9 @@ async def verify_browser_login(page: Page, console_url: str, timeout_ms: int) ->
 
 	def on_request(request) -> None:
 		path = urlsplit(request.url).path
-		if path.endswith('/api/user/login') or path.endswith('/api/user/auth/refresh'):
+		if path.endswith(USER_SELF_API_SUFFIX):
+			debug_print(f'[AUTH-DIAG] request endpoint=user-self method={request.method}')
+		elif path.endswith('/api/user/login') or path.endswith('/api/user/auth/refresh'):
 			endpoint = 'login' if path.endswith('/api/user/login') else 'refresh'
 			debug_print(f'[AUTH-DIAG] request endpoint={endpoint} method={request.method}')
 
