@@ -476,14 +476,22 @@ async def verify_browser_login(page: Page, console_url: str, timeout_ms: int) ->
 	captured_profile: dict | None = None
 	verified = asyncio.Event()
 
+	def on_request(request) -> None:
+		path = urlsplit(request.url).path
+		if path.endswith('/api/user/login') or path.endswith('/api/user/auth/refresh'):
+			endpoint = 'login' if path.endswith('/api/user/login') else 'refresh'
+			debug_print(f'[AUTH-DIAG] request endpoint={endpoint} method={request.method}')
+
 	async def on_response(response) -> None:
 		nonlocal captured_profile
 		path = urlsplit(response.url).path
 		if path.endswith('/api/user/login'):
-			await _log_auth_response_metadata(response, endpoint='login')
+			if is_debug_enabled():
+				await _log_auth_response_metadata(response, endpoint='login')
 			return
 		if path.endswith('/api/user/auth/refresh'):
-			await _log_auth_response_metadata(response, endpoint='refresh')
+			if is_debug_enabled():
+				await _log_auth_response_metadata(response, endpoint='refresh')
 			return
 		if captured_profile is not None:
 			return
@@ -492,6 +500,7 @@ async def verify_browser_login(page: Page, console_url: str, timeout_ms: int) ->
 			captured_profile = profile
 			verified.set()
 
+	page.on('request', on_request)
 	page.on('response', on_response)
 	try:
 		print(f'[INFO] Verifying login via {console_url} and {USER_SELF_API_SUFFIX}')
@@ -507,6 +516,7 @@ async def verify_browser_login(page: Page, console_url: str, timeout_ms: int) ->
 			except TimeoutError:
 				pass
 	finally:
+		page.remove_listener('request', on_request)
 		page.remove_listener('response', on_response)
 
 	if is_debug_enabled():
