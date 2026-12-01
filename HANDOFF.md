@@ -32,13 +32,13 @@ NewAPI `v1.0.0-rc.52` 已采用短期 Bearer Access Token + HttpOnly Refresh Coo
 
 1. AnyRouter `anyrouter.top` 实际运行的 NewAPI 版本和认证改版覆盖范围。
 2. 浏览器登录成功响应与 Refresh 接口的脱敏结构。
-3. 当前失败是否发生在 `verify_browser_login()`，还是浏览器关闭后的 `get_user_info()` / 签到请求。
+3. 已由 Actions run 46552070126 确认：当前失败发生在浏览器登录后的 `verify_browser_login()`；尚需确定具体 HTTP / 页面原因。
 4. AnyRouter 签到路径是否仍为 `/api/user/sign_in`；上游 rc.52 路由表使用 `/api/user/checkin`，但 AnyRouter 可能定制。
 5. Cookie-only 旧配置在新认证模式下的迁移策略。
 
 ## 建议的下一步
 
-1. 取得一次 DEBUG_MODE 运行的脱敏日志，确认 self 请求状态码、登录/refresh 请求状态码与脚本失败位置；不得包含 Cookie / Token 值。
+1. 取得一次开启 `DEBUG_MODE` 的运行日志，确认 self 请求、登录/refresh 请求状态码和最终页面状态；不得包含 Cookie / Token 值。截图默认关闭，除非另行显式允许。
 2. 或在已登录浏览器 DevTools Network 中查看 `/api/user/login`、`/api/user/auth/refresh`、`/api/user/self`，仅记录响应字段结构与 Cookie 属性。
 3. 根据证据实现新旧认证适配：新版捕获 Bearer 并传递给 HTTP 层；旧版保持兼容。
 4. 增加测试，运行完整测试套件，再进行 AnyRouter 真实环境验证。
@@ -79,3 +79,47 @@ NewAPI `v1.0.0-rc.52` 已采用短期 Bearer Access Token + HttpOnly Refresh Coo
 - 不记录 Cookie、Authorization、密码、Token 或完整个人资料。
 
 不要仅为获取日志而把明文凭据或认证响应写入 artifact。先检查日志与截图的脱敏边界。
+
+
+## 2026-12-01 — 脱敏诊断增强与测试
+
+已在 `main` 提交以下改动：
+
+- `utils/browser.py`
+  - 删除原先直接打印 `/api/user/self` 完整 JSON 和原始响应正文的调试代码。
+  - 仅在 `DEBUG_MODE=true` 时记录 `/api/user/login`、`/api/user/auth/refresh`、`/api/user/self` 的请求/响应诊断。
+  - 响应日志只包含状态码、路径、Content-Type、JSON 顶层字段名、`data` 字段名、`success` 的布尔值/类型，以及 `message` 的类型和长度；不记录任何响应字段值。
+  - 记录最终页面 URL（剥离 query/fragment）、页面标题和邮箱登录表单是否仍可见。
+  - 不再调试输出用户 ID、用户名、原始异常消息或响应正文。
+  - `DEBUG_MODE=false` 时仍正常解析 `/api/user/self`，不会改变正常认证流程。
+- `.github/workflows/checkin.yml`
+  - `debug` 输入现在只控制脱敏诊断日志。
+  - 新增独立的 `screenshots` 输入，默认 false。
+  - 浏览器整页截图必须同时开启 debug 和 screenshots；截图可能包含账户信息，排查时不应默认上传。
+- `tests/test_browser_response_diagnostics.py`
+  - 覆盖响应字段脱敏、关闭 debug 时仍正常解析、非 JSON 响应不读取/打印原文、截图显式 opt-in。
+- `.github/workflows/tests.yml`
+  - 新增 push / pull request 自动测试工作流。
+
+### 自动化测试结果
+
+- Workflow run: [Tests #1](https://github.com/yuhaoliang25/anyrouter-check-in/actions/runs/46603286179)
+- Commit: `bb8cca8b7b41df4670b5358234b9e2c38bbdae65`
+- 结果：**24 passed, 1 skipped**；job conclusion success。
+
+### 下一步真实环境验证
+
+在 GitHub Actions → AnyRouter 自动签到 → Run workflow 中：
+
+1. `debug = true`
+2. `screenshots = false`（保持默认）
+3. 运行后查看日志中的 `[AUTH-DIAG]` 行。
+
+重点观察：
+- 是否有 `request endpoint=login`；
+- 是否有 `request endpoint=refresh`；
+- 是否有 `request endpoint=user-self`；
+- 对应响应的状态码、Content-Type、字段结构；
+- 最终页面是否仍显示邮箱登录表单。
+
+本轮仅完成诊断与安全改进，**没有修改登录认证协议，也没有宣称 AnyRouter 登录已修复**。只有拿到新的真实运行证据后，才决定是否需要适配 Access Token / Refresh Cookie。
