@@ -26,7 +26,7 @@
 
 NewAPI `v1.0.0-rc.52` 已采用短期 Bearer Access Token + HttpOnly Refresh Cookie。旧 `session` Cookie 不再用于面板认证，`New-Api-User` 不再是新版面板认证要求。`GET /api/user/self` 在该版本仍然存在；问题在认证方式而非简单的端点删除。
 
-当前脚本在浏览器登录后只返回 cookies 和 api_user，关闭浏览器上下文后使用独立 httpx 请求，未传递 Bearer Access Token。这是明确的协议不兼容点。
+当前脚本在浏览器登录后只返回 cookies 和 api_user，关闭浏览器上下文后使用独立 httpx 请求，未传递 Bearer Access Token。这是后续独立 HTTP 请求可能存在的协议不兼容点，但不是 run 46552070126 在浏览器验证阶段失败的已证实原因。
 
 ## 尚未解决 / 需要实测
 
@@ -70,16 +70,7 @@ NewAPI `v1.0.0-rc.52` 已采用短期 Bearer Access Token + HttpOnly Refresh Coo
 
 ### 下一步证据要求
 
-下一次诊断运行应显式设置 `DEBUG_MODE=true` 并检查是否上传截图；更有价值的是在 `verify_browser_login()` 中增加脱敏诊断，记录：
-
-- 页面最终 URL、页面标题及登录表单是否仍存在；
-- `/api/user/self` 请求是否发生、HTTP 状态码、Content-Type；
-- 响应 JSON 的顶层键、`success` 类型/值、`message`（先脱敏并限长）、`data` 的键名；
-- 是否观察到 `/api/user/login` 和 `/api/user/auth/refresh`，只记录状态码和响应字段名；
-- 不记录 Cookie、Authorization、密码、Token 或完整个人资料。
-
-不要仅为获取日志而把明文凭据或认证响应写入 artifact。先检查日志与截图的脱敏边界。
-
+诊断增强已在后续提交中实现，具体字段与安全边界见本文末尾的“脱敏诊断增强与测试”记录。下一次真实环境运行使用 `DEBUG_MODE=true`，并保持 `screenshots=false`；不要为了取得诊断信息而上传整页截图。
 
 ## 2026-12-01 — 脱敏诊断增强与测试
 
