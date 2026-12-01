@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
+from urllib.parse import urlsplit
 
 from utils.debug import debug_print, is_debug_enabled
 from utils.popups import dismiss_popups, setup_popup_guard
@@ -383,37 +384,52 @@ def _extract_user_profile(payload: object) -> dict | None:
 	return None
 
 
-# async def _parse_user_self_response(response) -> dict | None:
-# 	if USER_SELF_API_SUFFIX not in response.url or response.status != 200:
-# 		return None
-# 	try:
-# 		payload = await response.json()
-# 	except Exception:  # nosec B110
-# 		return None
-# 	return _extract_user_profile(payload)
+def _auth_payload_shape(payload: object) -> str:
+	"""Return field names and safe type metadata only; never serialize response values."""
+	if not isinstance(payload, dict):
+		return f'json_type={type(payload).__name__}'
+	keys = sorted(str(key)[:60] for key in payload.keys())[:30]
+	parts = [f'top_keys={keys}']
+	success = payload.get('success')
+	if isinstance(success, bool) or success is None:
+		parts.append(f'success={success!r}')
+	else:
+		parts.append(f'success_type={type(success).__name__}')
+	data = payload.get('data')
+	if isinstance(data, dict):
+		data_keys = sorted(str(key)[:60] for key in data.keys())[:30]
+		parts.append(f'data_keys={data_keys}')
+	message = payload.get('message')
+	if message is not None:
+		message_length = len(message) if isinstance(message, str) else 'n/a'
+		parts.append(f'message_type={type(message).__name__}, message_length={message_length}')
+	return ', '.join(parts)
+
+
+async def _log_auth_response_metadata(response, *, endpoint: str) -> object | None:
+	"""Log a redacted response shape for authentication endpoints when debug is enabled."""
+	if not is_debug_enabled():
+		return None
+	path = urlsplit(response.url).path
+	content_type = response.headers.get('content-type', 'unknown').split(';', 1)[0]
+	debug_print(f'[AUTH-DIAG] endpoint={endpoint} status={response.status} path={path} content_type={content_type}')
+	try:
+		payload = await response.json()
+	except Exception as exc:  # nosec B110
+		debug_print(f'[AUTH-DIAG] endpoint={endpoint} json_parse_error={type(exc).__name__}')
+		return None
+	debug_print(f'[AUTH-DIAG] endpoint={endpoint} {_auth_payload_shape(payload)}')
+	return payload
+
 
 async def _parse_user_self_response(response) -> dict | None:
-    if USER_SELF_API_SUFFIX not in response.url:
-        return None
+	if not urlsplit(response.url).path.endswith(USER_SELF_API_SUFFIX):
+		return None
 
-    print(f'[DEBUG] {USER_SELF_API_SUFFIX} status={response.status} url={response.url}')
-
-    try:
-        payload = await response.json()
-        print(f'[DEBUG] {USER_SELF_API_SUFFIX} raw JSON: {payload}')
-    except Exception as exc:
-        print(f'[DEBUG] {USER_SELF_API_SUFFIX} response is not valid JSON: {exc}')
-        try:
-            raw_body = await response.text()
-            print(f'[DEBUG] {USER_SELF_API_SUFFIX} raw body: {raw_body}')
-        except Exception as body_exc:
-            print(f'[DEBUG] {USER_SELF_API_SUFFIX} raw body unavailable: {body_exc}')
-        return None
-
-    if response.status != 200:
-        return None
-
-    return _extract_user_profile(payload)
+	payload = await _log_auth_response_metadata(response, endpoint='user-self')
+	if response.status != 200 or not isinstance(payload, dict):
+		return None
+	return _extract_user_profile(payload)
 	
 async def is_logged_in(page: Page) -> bool:
 	"""快速判断：是否在 /console，或仍停留在登录页。"""
@@ -457,6 +473,13 @@ async def verify_browser_login(page: Page, console_url: str, timeout_ms: int) ->
 
 	async def on_response(response) -> None:
 		nonlocal captured_profile
+		path = urlsplit(response.url).path
+		if path.endswith('/api/user/login'):
+			await _log_auth_response_metadata(response, endpoint='login')
+			return
+		if path.endswith('/api/user/auth/refresh'):
+			await _log_auth_response_metadata(response, endpoint='refresh')
+			return
 		if captured_profile is not None:
 			return
 		profile = await _parse_user_self_response(response)
@@ -481,13 +504,23 @@ async def verify_browser_login(page: Page, console_url: str, timeout_ms: int) ->
 	finally:
 		page.remove_listener('response', on_response)
 
+	if is_debug_enabled():
+		parsed_url = urlsplit(page.url)
+		try:
+			page_title = (await page.title())[:100]
+		except Exception:  # nosec B110
+			page_title = '<unavailable>'
+		try:
+			login_form_visible = await _is_email_form_visible(page)
+		except Exception:  # nosec B110
+			login_form_visible = None
+		debug_print(
+			f'[AUTH-DIAG] final_page={parsed_url.scheme}://{parsed_url.netloc}{parsed_url.path} '
+			f'title={page_title!r} email_form_visible={login_form_visible}'
+		)
+
 	if captured_profile:
-		if is_debug_enabled():
-			user_id = captured_profile.get('id')
-			username = captured_profile.get('username', '')
-			print(f'[INFO] Login verified via {USER_SELF_API_SUFFIX}: id={user_id}, username={username}')
-		else:
-			print('[INFO] Login verified')
+		print('[INFO] Login verified')
 		return captured_profile
 
 	if CONSOLE_PATH in page.url.lower():
