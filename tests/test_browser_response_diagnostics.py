@@ -1,0 +1,69 @@
+from types import SimpleNamespace
+
+import pytest
+
+from utils.browser import _parse_user_self_response
+
+
+class FakeResponse:
+	def __init__(self, payload=None, *, status=200, url='https://anyrouter.top/api/user/self', error=None):
+		self.payload = payload
+		self.status = status
+		self.url = url
+		self.headers = {'content-type': 'application/json; charset=utf-8'}
+		self.error = error
+
+	async def json(self):
+		if self.error:
+			raise self.error
+		return self.payload
+
+	async def text(self):
+		raise AssertionError('Raw response text must never be read for diagnostics')
+
+
+@pytest.mark.asyncio
+async def test_user_self_diagnostics_log_shape_without_sensitive_values(monkeypatch, capsys):
+	monkeypatch.setenv('DEBUG_MODE', 'true')
+	payload = {
+		'success': True,
+		'message': 'private-message-must-not-be-logged',
+		'data': {
+			'id': 123,
+			'username': 'private-user@example.com',
+			'access_token': 'secret-access-token',
+		},
+	}
+	profile = await _parse_user_self_response(FakeResponse(payload))
+	output = capsys.readouterr().out
+
+	assert profile == payload['data']
+	assert 'endpoint=user-self' in output
+	assert 'status=200' in output
+	assert 'top_keys=' in output
+	assert 'data_keys=' in output
+	assert 'private-message-must-not-be-logged' not in output
+	assert 'private-user@example.com' not in output
+	assert 'secret-access-token' not in output
+
+
+@pytest.mark.asyncio
+async def test_user_self_response_is_parsed_when_debug_is_disabled(monkeypatch, capsys):
+	monkeypatch.setenv('DEBUG_MODE', 'false')
+	payload = {'success': True, 'data': {'id': 456}}
+	profile = await _parse_user_self_response(FakeResponse(payload))
+
+	assert profile == payload['data']
+	assert capsys.readouterr().out == ''
+
+
+@pytest.mark.asyncio
+async def test_non_json_response_does_not_log_raw_body(monkeypatch, capsys):
+	monkeypatch.setenv('DEBUG_MODE', 'true')
+	response = FakeResponse(error=ValueError('private response body content'))
+	profile = await _parse_user_self_response(response)
+	output = capsys.readouterr().out
+
+	assert profile is None
+	assert 'json_parse_error=ValueError' in output
+	assert 'private response body content' not in output
