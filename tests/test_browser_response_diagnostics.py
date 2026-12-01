@@ -1,7 +1,4 @@
-from types import SimpleNamespace
-
 import pytest
-
 from utils.browser import _parse_user_self_response
 
 
