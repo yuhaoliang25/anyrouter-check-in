@@ -146,7 +146,7 @@ async def login_with_credentials(
 	email: str,
 	password: str,
 ) -> BrowserLoginResult | None:
-	"""使用邮箱密码通过浏览器登录，返回 cookies 与拦截到的 api user id。"""
+	"""使用邮箱密码通过浏览器登录，返回 cookies、用户 ID 和可用的 Bearer token。"""
 	print(f'[PROCESSING] {account_name}: Logging in with email/password...')
 
 	login_url = f'{provider_config.domain}{provider_config.login_path}'
@@ -217,14 +217,19 @@ async def login_with_credentials(
 		all_cookies = {
 			cookie.get('name'): cookie.get('value') for cookie in cookies if cookie.get('name') and cookie.get('value')
 		}
-		api_user = str(user_profile['id']) if user_profile.get('id') is not None else None
+		api_user = str(user_profile.profile['id']) if user_profile.profile.get('id') is not None else None
 
 		success_msg = f'[SUCCESS] {account_name}: Login successful, got {len(all_cookies)} cookies'
-		if is_debug_enabled() and api_user:
-			success_msg += f', api_user={api_user}'
+		if user_profile.access_token:
+			success_msg += ', Bearer access token captured'
 		print(success_msg)
 		await context.close()
-		return BrowserLoginResult(cookies=all_cookies, api_user=api_user)
+		return BrowserLoginResult(
+			cookies=all_cookies,
+			api_user=api_user,
+			access_token=user_profile.access_token,
+			token_type=user_profile.token_type,
+		)
 
 	except Exception as e:
 		print(f'[FAILED] {account_name}: Error during login: {e}')
@@ -365,6 +370,8 @@ async def check_in_account(account: AccountConfig, account_index: int, app_confi
 	# 邮箱密码优先
 	all_cookies = None
 	resolved_api_user: str | None = None
+	resolved_access_token: str | None = None
+	resolved_token_type = 'Bearer'
 	auth_method = None
 	if account.has_login_credentials():
 		print(f'[INFO] {account_name}: Attempting email/password login (priority)...')
@@ -379,6 +386,8 @@ async def check_in_account(account: AccountConfig, account_index: int, app_confi
 		if login_result:
 			all_cookies = login_result.cookies
 			resolved_api_user = login_result.api_user
+			resolved_access_token = login_result.access_token
+			resolved_token_type = login_result.token_type
 			auth_method = 'email/password'
 		else:
 			print(f'[FAILED] {account_name}: Email/password login failed, will not use stale session cookies')
@@ -402,6 +411,8 @@ async def check_in_account(account: AccountConfig, account_index: int, app_confi
 		account_name,
 		provider_config,
 		api_user_override=resolved_api_user,
+		access_token=resolved_access_token,
+		token_type=resolved_token_type,
 		use_proxy=provider_config.use_proxy,
 	)
 
@@ -413,6 +424,8 @@ def run_check_in_requests(
 	provider_config,
 	*,
 	api_user_override: str | None = None,
+	access_token: str | None = None,
+	token_type: str = 'Bearer',
 	use_proxy: bool = False,
 ) -> tuple[bool, dict | None, dict | None]:
 	"""执行 HTTP 签到请求（同步，避免在 async 上下文中使用阻塞 httpx）。"""
@@ -447,6 +460,8 @@ def run_check_in_requests(
 			api_user = api_user_override or account.api_user
 			if api_user:
 				headers[provider_config.api_user_key] = api_user
+			if access_token:
+				headers['Authorization'] = f'{token_type} {access_token}'
 
 			user_info_url = f'{provider_config.domain}{provider_config.user_info_path}'
 			user_info_before = get_user_info(client, headers, user_info_url)
