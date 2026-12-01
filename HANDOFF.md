@@ -163,3 +163,9 @@ NewAPI `v1.0.0-rc.52` 已采用短期 Bearer Access Token + HttpOnly Refresh Coo
 5. 检查 `/api/user/sign_in` 是否仍是 AnyRouter 实际签到端点，及其响应。
 
 本轮实现的是基于真实 Refresh 响应的认证适配；**尚未证明后续用户资料与签到请求已成功，也未宣称签到修复完成**。上游 NewAPI 的 `/api/user/checkin` 与 AnyRouter 当前配置 `/api/user/sign_in` 仍需真实验证，不要仅凭上游版本推断而替换。
+
+### 认证适配补充（严格校验与最新 CI）
+
+- Refresh Bundle 只有同时满足 HTTP 200、`success=true`、`data.user.id` 存在、`data.access_token` 为非空字符串、`data.token_type` 为 Bearer，才作为新版登录验证结果；否则继续等待旧版 `/api/user/self` 路径，不会把不完整响应当成可用登录。
+- 最新测试：[Tests run 46605276337](https://github.com/yuhaoliang25/anyrouter-check-in/actions/runs/46605276337)，**28 passed, 1 skipped**。覆盖缺少 access token 时拒绝 Refresh Bundle。
+- 当前最新代码提交：`48e04cc32db64dca9edff78d2ff99dbffcdd6e32`。交接文档本次追加提交不改变代码。
