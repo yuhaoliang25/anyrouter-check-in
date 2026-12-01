@@ -406,10 +406,10 @@ def _extract_refresh_auth(payload: object) -> tuple[dict | None, str | None, str
 	token = data.get('access_token')
 	token_type = data.get('token_type')
 	if not isinstance(token, str) or not token.strip():
-		token = None
+		return None, None, 'Bearer'
 	if not isinstance(token_type, str) or token_type.lower() != 'bearer':
-		token_type = 'Bearer'
-	return profile, token, token_type
+		return None, None, 'Bearer'
+	return profile, token, 'Bearer'
 
 
 def _auth_payload_shape(payload: object) -> str:
