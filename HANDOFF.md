@@ -200,17 +200,7 @@ NewAPI `v1.0.0-rc.52` 已采用短期 Bearer Access Token + HttpOnly Refresh Coo
 - 不要将“代码路径已更新”描述为“签到已修复”。新版签到路由还经过 `TurnstileCheck` 中间件；若下一轮返回 4xx，应进一步检查其响应状态/安全挑战要求。
 
 
-## 2026-12-01 — 用户确认新版签到端点实测成功
-
-用户确认：第三轮修改后的真实运行已**成功完成签到**。这验证了内置 AnyRouter Provider 使用 `POST /api/user/checkin` 的适配方案。
-
-至此，本次故障链的关键环节均已通过真实运行验证：
-- 浏览器 Refresh Bundle 登录验证成功；
-- 独立 HTTP 客户端的 Bearer Token 认证成功；
-- 用户资料/余额查询成功；
-- 切换到 `/api/user/checkin` 后，签到成功。
-
-代码修复可视为完成。用户尚未在本条确认中附上成功运行的 Actions URL，因此此处记录为用户确认的实测结果，暂不填写未经核对的 run ID 或 HTTP 状态码。后续若取得该链接，可补充精确运行记录。
+## 2026-12-01 — 用户确认新版签到端点实测成功。**当时尚未取得对应 Actions URL，因此先按用户确认记录；后续 AI 已通过 GitHub REST API 找到并读取对应成功运行 Run #413，精确证据见下方「AI 核验 Actions 成功运行」章节。**
 
 安全提醒：继续将 workflow 的 `screenshots` 保持为 false；普通脱敏 debug 日志足以支持后续排查。
 
