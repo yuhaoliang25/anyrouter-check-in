@@ -162,3 +162,27 @@ Actions run [46605449529](https://github.com/yuhaoliang25/anyrouter-check-in/act
 因此，AnyRouter 内置 Provider 的新版认证与签到路径适配已获得真实环境成功验证。自定义 Provider 的通用默认签到路径和 AgentRouter 配置未因此改变。
 
 **记录边界：** 用户确认成功，但本条消息未附成功 Actions run URL；故不虚构 run ID、响应状态码或具体响应正文。拿到运行链接后可补充可追溯的运行证据。
+
+
+## 10. 2026-12-01 实际成功运行：Run #413
+
+后续通过 GitHub REST API 查询仓库 Actions runs，并从返回记录中按 workflow path 确认最新的 AnyRouter 签到 workflow 运行：
+
+- [AnyRouter 自动签到 #413](https://github.com/yuhaoliang25/anyrouter-check-in/actions/runs/46608640787)
+- Run ID：`46608640787`
+- Commit：`88fe58468ee418554f8da6d9141a29768fc7fd57`
+- Job ID：`142507824667`
+- 结论：success
+
+完整 Job 日志提供了直接证据：
+
+- Refresh 接口 HTTP 200，`success=true`，登录验证通过。
+- 签到请求返回 HTTP 200。
+- 日志输出 `Check-in successful!`。
+- 统计为 `Success: 1/1`，全部账号签到成功。
+- 本次签到奖励为 +$25.00。
+- 调试截图步骤 skipped，没有上传截图。
+
+Run #413 使用的 commit 与失败 Run #412（`3edf13d`）之间只有一个提交。该提交将 AnyRouter 内置配置的签到路径从 `/api/user/sign_in` 改为 `/api/user/checkin`，并同步更新配置测试与文档。失败运行旧路径返回 404，成功运行新路径返回 200。
+
+**最终结论：** 故障已定位并修复：AnyRouter 内置 Provider 的签到端点过时。NewAPI rc.52 路由证据给出了候选新路径，Run #413 的真实 HTTP 200 和签到奖励则完成了目标站点实测验证。认证适配与签到端点适配均已验证成功。
