@@ -161,7 +161,7 @@ Actions run [46605449529](https://github.com/yuhaoliang25/anyrouter-check-in/act
 
 因此，AnyRouter 内置 Provider 的新版认证与签到路径适配已获得真实环境成功验证。自定义 Provider 的通用默认签到路径和 AgentRouter 配置未因此改变。
 
-**记录边界：** 用户确认成功，但本条消息未附成功 Actions run URL；故不虚构 run ID、响应状态码或具体响应正文。拿到运行链接后可补充可追溯的运行证据。
+**记录边界：** 用户最初确认成功时未附 Actions URL；后续已通过 GitHub REST API 找到并读取成功 Run #413 的完整 Job 日志，精确运行证据见第 10 节。
 
 
 ## 10. 2026-12-01 实际成功运行：Run #413
