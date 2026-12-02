@@ -213,3 +213,39 @@ NewAPI `v1.0.0-rc.52` 已采用短期 Bearer Access Token + HttpOnly Refresh Coo
 代码修复可视为完成。用户尚未在本条确认中附上成功运行的 Actions URL，因此此处记录为用户确认的实测结果，暂不填写未经核对的 run ID 或 HTTP 状态码。后续若取得该链接，可补充精确运行记录。
 
 安全提醒：继续将 workflow 的 `screenshots` 保持为 false；普通脱敏 debug 日志足以支持后续排查。
+
+
+## 2026-12-02 — AI 核验 Actions 成功运行（Run #413）
+
+通过 GitHub REST API 查询仓库 runs，并按 workflow path 识别 `.github/workflows/checkin.yml`，确认：
+
+- Run: [46608640787 — AnyRouter 自动签到 #413](https://github.com/yuhaoliang25/anyrouter-check-in/actions/runs/46608640787)
+- 时间：2026-12-01 08:37:27 UTC 创建，08:39:23 UTC 结束
+- 触发：`workflow_dispatch`
+- Commit：`88fe58468ee418554f8da6d9141a29768fc7fd57`
+- Job：`checkin`，job ID `142507824667`，结论 success
+- 执行签到步骤成功；调试截图步骤 skipped（没有上传截图）。
+
+### 关键日志证据
+
+- `POST /api/user/auth/refresh` 返回 HTTP 200，`success=true`。
+- 日志记录 `login verified via refresh bundle`，浏览器登录成功。
+- 独立 HTTP 客户端执行签到，签到响应 HTTP 200。
+- 日志明确记录 `Check-in successful!`。
+- 统计结果 `Success: 1/1`，`All accounts check-in successful!`。
+- 余额差额显示签到获得 `+$25.00`。
+
+### 与失败 Run #412 的代码差异
+
+对比 Run #412 的 commit `3edf13dcb3bba9d04ac81f586f52c333d4a73018` 与 Run #413 的 commit `88fe58468ee418554f8da6d9141a29768fc7fd57`：
+
+- 两个 commit 之间只有一个提交。
+- 该提交涉及 `HANDOFF.md`、`README.md`、认证研究文档、Provider 配置测试和 `utils/config.py`。
+- `utils/config.py` 的 AnyRouter 内置签到路径由 `/api/user/sign_in` 改为 `/api/user/checkin`；通用自定义 Provider 默认值未因此改变。
+- Run #412 对旧路径返回 HTTP 404；Run #413 对新路径返回 HTTP 200 并完成签到。
+
+### 结论
+
+**AnyRouter 新版认证与签到适配已经由真实 GitHub Actions 运行完整验证成功，不再是“等待下一次验证”。** 本次失败的直接原因是内置 AnyRouter Provider 使用了已失效的旧签到路由；切换至 `POST /api/user/checkin` 后成功。
+
+安全方面：Run #413 未上传调试截图。后续仍建议保持 `screenshots=false`，普通脱敏 debug 日志足以用于一般诊断。
